@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Filter, ChevronDown } from 'lucide-react';
 
 interface FilterOption {
+  id?: string; // Key passed to onFilterChange; defaults to the lower-cased label
   label: string;
   value: string;
   options: { label: string; value: string }[];
@@ -59,7 +60,7 @@ const FilterChips = ({ filters, onFilterChange }: FilterChipsProps) => {
                     variant={filter.value === option.value ? "default" : "ghost"}
                     className="justify-start h-12"
                     onClick={() => {
-                      onFilterChange(filter.label.toLowerCase(), option.value);
+                      onFilterChange(filter.id ?? filter.label.toLowerCase(), option.value);
                       setActiveSheet(null);
                     }}
                   >

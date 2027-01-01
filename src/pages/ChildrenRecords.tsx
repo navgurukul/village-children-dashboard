@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { format } from 'date-fns';
 import ChildrenRecordsHeader from '../components/children-records/ChildrenRecordsHeader';
 import ChildrenRecordsContent from '../components/children-records/ChildrenRecordsContent';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -233,7 +234,7 @@ const ChildrenRecords = ({ onChildClick, onEditChild, onAddExportJob, onUpdateEx
     };
 
     if (type === 'current') {
-      const fileName = `children_records_${new Date().toISOString().split('T')[0]}.csv`;
+      const fileName = `children_records_${format(new Date(), 'yyyy-MM-dd')}.csv`;
       downloadChildrenCSV(childrenData, fileName);
       toast({ title: 'Success', description: 'Children records exported successfully' });
 
@@ -293,7 +294,7 @@ const ChildrenRecords = ({ onChildClick, onEditChild, onAddExportJob, onUpdateEx
           title: 'Children Records CSV Export - All Data',
           type: 'children-export',
           createdAt: createdAt,
-          fileName: `children_records_all_${new Date().toISOString().split('T')[0]}.csv`,
+          fileName: `children_records_all_${format(new Date(), 'yyyy-MM-dd')}.csv`,
         };
 
         const enhancedJob = createEnhancedExportJob(baseJob, jobKey, 'all', currentFilters);

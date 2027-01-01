@@ -1,4 +1,5 @@
 import React from 'react';
+import { format } from 'date-fns';
 import { Bell, Download, CheckCircle, XCircle, Loader2, X, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -103,7 +104,7 @@ const NotificationCenter = ({ exportJobs, onClearJob }: NotificationCenterProps)
   const handleDownload = (downloadUrl: string, job: ExportJob) => {
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = job.fileName || `${job.type === 'children-export' ? 'children_records' : 'gram_panchayats'}_all_${new Date().toISOString().split('T')[0]}.csv`;
+    link.download = job.fileName || `${job.type === 'children-export' ? 'children_records' : 'gram_panchayats'}_all_${format(new Date(), 'yyyy-MM-dd')}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
