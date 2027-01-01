@@ -49,7 +49,7 @@ const FilterChips = ({ filters, onFilterChange }: FilterChipsProps) => {
                 <ChevronDown className="h-3 w-3" />
               </Button>
             </SheetTrigger>
-            <SheetContent side="bottom" className="h-auto">
+            <SheetContent side="bottom" className="h-auto max-h-[80vh] overflow-y-auto">
               <SheetHeader>
                 <SheetTitle>Select {filter.label}</SheetTitle>
               </SheetHeader>

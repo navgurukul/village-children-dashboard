@@ -31,6 +31,7 @@ const Dashboard = () => {
   const [blocksData, setBlocksData] = useState<any[]>([]);
   const [initialLoad, setInitialLoad] = useState(true); // NEW
   const [loadingSummary, setLoadingSummary] = useState(true);
+  const [summaryError, setSummaryError] = useState(false);
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [surveyData, setSurveyData] = useState<Survey | null>(null);
   const [overviewData, setOverviewData] = useState<any | null>(null);
@@ -103,9 +104,9 @@ const Dashboard = () => {
   };
 
   const fetchDashboardOverview = async () => {
+    const requestId = ++overviewRequestId.current;
     setLoadingOverview(true);
     try {
-      const requestId = ++overviewRequestId.current;
       const response = await apiClient.getDashboardOverview(buildFilterParams());
       if (requestId !== overviewRequestId.current) return;
 
@@ -119,6 +120,7 @@ const Dashboard = () => {
         });
       }
     } catch (error) {
+      if (requestId !== overviewRequestId.current) return;
       console.error('Error fetching dashboard overview:', error);
       toast({
         title: "Error",
@@ -126,22 +128,27 @@ const Dashboard = () => {
         variant: "destructive",
       });
     } finally {
-      setLoadingOverview(false);
+      if (requestId === overviewRequestId.current) {
+        setLoadingOverview(false);
+      }
     }
   };
 
   const fetchDashboardData = async (isInitial = false) => {
+    // Summary cards follow the same filters as the charts
+    const requestId = ++summaryRequestId.current;
     try {
       setLoadingSummary(true);
-      
-      // Summary cards follow the same filters as the charts
-      const requestId = ++summaryRequestId.current;
+
       const response = await apiClient.getDashboardSummary(buildFilterParams());
       if (requestId !== summaryRequestId.current) return;
 
       if (response.success) {
         setDashboardData(response.data);
+        setSummaryError(false);
       } else {
+        // Don't keep showing counts from the previous filters as if they were current
+        setSummaryError(true);
         toast({
           title: "Error",
           description: "Failed to fetch dashboard data",
@@ -149,14 +156,18 @@ const Dashboard = () => {
         });
       }
     } catch (error) {
+      if (requestId !== summaryRequestId.current) return;
       console.error('Error fetching dashboard data:', error);
+      setSummaryError(true);
       toast({
         title: "Error",
         description: "Failed to fetch dashboard data",
         variant: "destructive",
       });
     } finally {
-      setLoadingSummary(false);
+      if (requestId === summaryRequestId.current) {
+        setLoadingSummary(false);
+      }
     }
   };
 
@@ -359,6 +370,12 @@ const Dashboard = () => {
               <div className="p-4 rounded bg-muted/20 h-24 animate-pulse" />
               <div className="p-4 rounded bg-muted/20 h-24 animate-pulse" />
             </div>
+          ) : summaryError ? (
+            <Card className="bg-white shadow-sm border-border/40">
+              <div className="p-6 text-sm text-muted-foreground">
+                Summary counts couldn't be loaded for the current filters. Change a filter to try again.
+              </div>
+            </Card>
           ) : (
             <KPICards data={kpiData} />
           )}

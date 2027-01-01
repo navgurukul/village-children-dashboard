@@ -45,7 +45,8 @@ export const generateExportJobKey = (
   );
   
   const filtersString = JSON.stringify(cleanFilters);
-  const encoded = btoa(filtersString);
+  // btoa only takes Latin-1, so encode as UTF-8 first (block, panchayat and search can be in Hindi)
+  const encoded = btoa(unescape(encodeURIComponent(filtersString)));
   
   return `${type}_${scope}_${dataCycle}_${encoded}`;
 };

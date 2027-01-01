@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { format } from 'date-fns';
 import { Button } from "@/components/ui/button";
 import GramPanchayatHeader from '../components/gramPanchayats/GramPanchayatsHeader';
@@ -66,6 +66,8 @@ const GramPanchayats = ({
   const [availableBlocks, setAvailableBlocks] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
+  // Ignore list responses from older filter selections that arrive late
+  const listRequestId = useRef(0);
   const itemsPerPage = 20;
   const isMobile = useIsMobile();
   const { toast } = useToast();
@@ -137,6 +139,7 @@ const GramPanchayats = ({
 
   // Load gram panchayats from API
   const loadGramPanchayats = async () => {
+    const requestId = ++listRequestId.current;
     try {
       setLoading(true);
 
@@ -148,6 +151,7 @@ const GramPanchayats = ({
         status: statusFilter !== 'all' ? statusFilter : undefined,
         search: debouncedSearchTerm || undefined
       });
+      if (requestId !== listRequestId.current) return;
       
       if (response.success) {
         setGramPanchayatsList(response.data.items);
@@ -160,13 +164,16 @@ const GramPanchayats = ({
         });
       }
     } catch (error) {
+      if (requestId !== listRequestId.current) return;
       toast({
         title: "Error",
         description: "Failed to load gram panchayats",
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -361,10 +368,9 @@ const GramPanchayats = ({
   };
 
   // Unified export handler passed to child component
+  // The all-data export only sends Block and search, so its de-duplication key uses just those
   const getCurrentFilters = (): ExportFilters => ({
     blockFilter,
-    gramPanchayatFilter: panchayatFilter,
-    statusFilter,
     searchTerm: debouncedSearchTerm
   });
 
