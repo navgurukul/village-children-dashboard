@@ -122,6 +122,7 @@ interface GramPanchayat {
   enrolledChildren?: number;
   dropoutChildren?: number;
   neverEnrolledChildren?: number;
+  statusCount?: number; // Children with the requested status, when a status filter is set
   totalParas?: number;
   assignedBalMitra?: string; // Added assignedBalMitra field
 }
@@ -446,6 +447,8 @@ class ApiClient {
     villageId?: string;
     startDate?: string;
     endDate?: string;
+    ageFrom?: number;
+    ageTo?: number;
   } = {}): Promise<ApiResponse<DashboardSummary>> {
     const searchParams = new URLSearchParams();
     
@@ -454,6 +457,8 @@ class ApiClient {
     if (params.villageId) searchParams.append('villageId', params.villageId);
     if (params.startDate) searchParams.append('startDate', params.startDate);
     if (params.endDate) searchParams.append('endDate', params.endDate);
+    if (params.ageFrom !== undefined) searchParams.append('ageFrom', params.ageFrom.toString());
+    if (params.ageTo !== undefined) searchParams.append('ageTo', params.ageTo.toString());
 
     const endpoint = `/dashboard/summary${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
     return this.request<DashboardSummary>(endpoint);
@@ -469,6 +474,8 @@ class ApiClient {
     villageId?: string;
     startDate?: string;
     endDate?: string;
+    ageFrom?: number;
+    ageTo?: number;
   } = {}): Promise<ApiResponse<any>> {
     const searchParams = new URLSearchParams();
     
@@ -477,6 +484,8 @@ class ApiClient {
     if (params.villageId) searchParams.append('villageId', params.villageId);
     if (params.startDate) searchParams.append('startDate', params.startDate);
     if (params.endDate) searchParams.append('endDate', params.endDate);
+    if (params.ageFrom !== undefined) searchParams.append('ageFrom', params.ageFrom.toString());
+    if (params.ageTo !== undefined) searchParams.append('ageTo', params.ageTo.toString());
 
     const endpoint = `/dashboard/overview${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
     return this.request<any>(endpoint);
@@ -633,6 +642,8 @@ class ApiClient {
   async getGramPanchayats(params: {
     district?: string;
     block?: string;
+    gramPanchayat?: string;
+    status?: string;
     page?: number;
     limit?: number;
     search?: string;
@@ -641,6 +652,8 @@ class ApiClient {
     
     if (params.district) searchParams.append('district', params.district);
     if (params.block) searchParams.append('block', params.block);
+    if (params.gramPanchayat) searchParams.append('gramPanchayat', params.gramPanchayat);
+    if (params.status) searchParams.append('status', params.status);
     if (params.page) searchParams.append('page', params.page.toString());
     if (params.limit) searchParams.append('limit', params.limit.toString());
     if (params.search) searchParams.append('search', params.search);

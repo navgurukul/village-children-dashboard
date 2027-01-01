@@ -6,12 +6,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { format } from 'date-fns';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
+import { AGE_GROUPS } from '@/lib/ageGroups';
 
 interface SurveyAnalyticsFiltersProps {
   filters: {
     dateRange: { from?: Date; to?: Date };
     block: string;
     gramPanchayat: string;
+    ageGroup?: string;
   };
   onFiltersChange: (filters: any) => void;
   blocksData: any[];
@@ -34,6 +36,13 @@ const SurveyAnalyticsFilters = ({ filters, onFiltersChange, blocksData }: Survey
     onFiltersChange({
       ...filters,
       gramPanchayat: value
+    });
+  };
+
+  const handleAgeGroupChange = (value: string) => {
+    onFiltersChange({
+      ...filters,
+      ageGroup: value
     });
   };
 
@@ -165,6 +174,20 @@ const SurveyAnalyticsFilters = ({ filters, onFiltersChange, blocksData }: Survey
             <SelectItem value="all">All Gram Panchayats</SelectItem>
             {gramPanchayats.map(gp => (
               <SelectItem key={gp} value={gp}>{gp}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Age Group Filter */}
+      <div className="flex-none">
+        <Select value={filters.ageGroup ?? 'all'} onValueChange={handleAgeGroupChange}>
+          <SelectTrigger className="w-[150px] bg-white">
+            <SelectValue placeholder="Age Group" />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(AGE_GROUPS).map(([value, group]) => (
+              <SelectItem key={value} value={value}>{group.label}</SelectItem>
             ))}
           </SelectContent>
         </Select>

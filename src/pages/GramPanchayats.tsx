@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { format } from 'date-fns';
 import { Button } from "@/components/ui/button";
 import GramPanchayatHeader from '../components/gramPanchayats/GramPanchayatsHeader';
 import GramPanchayatSearchAndActions from '../components/gramPanchayats/GramPanchayatsSearchAndActions';
@@ -9,6 +10,7 @@ import GramPanchayatCardList from '../components/gramPanchayats/GramPanchayatsCa
 import { useIsMobile } from "@/hooks/use-mobile";
 import { apiClient, GramPanchayat as ApiGramPanchayat } from '../lib/api';
 import mixpanel from '../lib/mixpanel';
+import { GRAM_PANCHAYAT_STATUS_OPTIONS } from '../lib/gramPanchayatFilters';
 import { useToast } from '@/hooks/use-toast';
 import { ExportJob } from '../components/NotificationCenter';
 import { 
@@ -56,11 +58,16 @@ const GramPanchayats = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedSearchTerm, setDebouncedSearchTerm] = useState('');
   const [blockFilter, setBlockFilter] = useState('all');
+  const [panchayatFilter, setPanchayatFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [panchayatsByBlock, setPanchayatsByBlock] = useState<Record<string, string[]>>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [gramPanchayatsList, setGramPanchayatsList] = useState<ApiGramPanchayat[]>([]);
   const [availableBlocks, setAvailableBlocks] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [totalCount, setTotalCount] = useState(0);
+  // Ignore list responses from older filter selections that arrive late
+  const listRequestId = useRef(0);
   const itemsPerPage = 20;
   const isMobile = useIsMobile();
   const { toast } = useToast();
@@ -106,8 +113,33 @@ const GramPanchayats = ({
     }
   };
 
+  // Panchayat names per block, for the Panchayat filter
+  const fetchPanchayatOptions = async () => {
+    try {
+      const response = await apiClient.getBlocksGramPanchayats();
+      if (response.success && Array.isArray(response.data)) {
+        const map: Record<string, string[]> = {};
+        response.data.forEach(item => {
+          map[item.block] = item.gramPanchayats || [];
+        });
+        setPanchayatsByBlock(map);
+      }
+    } catch (error) {
+      console.error('Error fetching panchayat options:', error);
+    }
+  };
+
+  // Panchayats for the chosen block, or every panchayat when no block is chosen
+  const panchayatOptions = useMemo(() => {
+    const names: string[] = blockFilter !== 'all'
+      ? (panchayatsByBlock[blockFilter] || [])
+      : Object.keys(panchayatsByBlock).reduce<string[]>((all, block) => all.concat(panchayatsByBlock[block] || []), []);
+    return Array.from(new Set<string>(names)).sort((a, b) => a.localeCompare(b));
+  }, [panchayatsByBlock, blockFilter]);
+
   // Load gram panchayats from API
   const loadGramPanchayats = async () => {
+    const requestId = ++listRequestId.current;
     try {
       setLoading(true);
 
@@ -115,8 +147,11 @@ const GramPanchayats = ({
         page: currentPage,
         limit: itemsPerPage,
         block: blockFilter !== 'all' ? blockFilter : undefined,
+        gramPanchayat: panchayatFilter !== 'all' ? panchayatFilter : undefined,
+        status: statusFilter !== 'all' ? statusFilter : undefined,
         search: debouncedSearchTerm || undefined
       });
+      if (requestId !== listRequestId.current) return;
       
       if (response.success) {
         setGramPanchayatsList(response.data.items);
@@ -129,25 +164,29 @@ const GramPanchayats = ({
         });
       }
     } catch (error) {
+      if (requestId !== listRequestId.current) return;
       toast({
         title: "Error",
         description: "Failed to load gram panchayats",
         variant: "destructive",
       });
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) {
+        setLoading(false);
+      }
     }
   };
 
   // Load blocks data on mount
   useEffect(() => {
     fetchBlocksData();
+    fetchPanchayatOptions();
   }, []);
 
   // Load gram panchayats from API
   useEffect(() => {
     loadGramPanchayats();
-  }, [currentPage, blockFilter, debouncedSearchTerm]);
+  }, [currentPage, blockFilter, panchayatFilter, statusFilter, debouncedSearchTerm]);
 
   // Debounce search term
   useEffect(() => {
@@ -196,11 +235,30 @@ const GramPanchayats = ({
 
   const totalPages = Math.ceil(totalCount / itemsPerPage);
 
+  const handleBlockFilterChange = (value: string) => {
+    setBlockFilter(value);
+    setPanchayatFilter('all'); // The panchayat list depends on the block
+    setCurrentPage(1);
+  };
+
+  const handlePanchayatFilterChange = (value: string) => {
+    setPanchayatFilter(value);
+    setCurrentPage(1);
+  };
+
+  const handleStatusFilterChange = (value: string) => {
+    setStatusFilter(value);
+    setCurrentPage(1);
+  };
+
   const handleFilterChange = (filterId: string, value: string) => {
     if (filterId === 'block') {
-      setBlockFilter(value);
+      handleBlockFilterChange(value);
+    } else if (filterId === 'gramPanchayat') {
+      handlePanchayatFilterChange(value);
+    } else if (filterId === 'status') {
+      handleStatusFilterChange(value);
     }
-    setCurrentPage(1);
   };
 
   const handleDeleteGramPanchayat = async (gramPanchayatId: string) => {
@@ -233,15 +291,31 @@ const GramPanchayats = ({
   const filterOptions = useMemo(() => {
     return [
       {
+        id: 'block',
         label: 'Block',
         value: blockFilter,
         options: [
           { label: 'All Blocks', value: 'all' },
           ...(availableBlocks || []).map(block => ({ label: block, value: block }))
         ]
+      },
+      {
+        id: 'gramPanchayat',
+        label: 'Panchayat',
+        value: panchayatFilter,
+        options: [
+          { label: 'All Panchayats', value: 'all' },
+          ...panchayatOptions.map(name => ({ label: name, value: name }))
+        ]
+      },
+      {
+        id: 'status',
+        label: 'Status',
+        value: statusFilter,
+        options: GRAM_PANCHAYAT_STATUS_OPTIONS
       }
     ];
-  }, [availableBlocks, blockFilter]);
+  }, [availableBlocks, blockFilter, panchayatOptions, panchayatFilter, statusFilter]);
 
   // CSV helpers
   const csvEscape = (v: any) => {
@@ -294,6 +368,7 @@ const GramPanchayats = ({
   };
 
   // Unified export handler passed to child component
+  // The all-data export only sends Block and search, so its de-duplication key uses just those
   const getCurrentFilters = (): ExportFilters => ({
     blockFilter,
     searchTerm: debouncedSearchTerm
@@ -307,7 +382,7 @@ const GramPanchayats = ({
 
     if (type === 'current') {
       // frontend CSV export (current page)
-      const fileName = `gram_panchayats_${new Date().toISOString().split('T')[0]}.csv`;
+      const fileName = `gram_panchayats_${format(new Date(), 'yyyy-MM-dd')}.csv`;
       exportGramPanchayatsCSV(filteredData, fileName);
       toast({ title: 'Success', description: 'Gram Panchayat records exported successfully.' });
 
@@ -321,6 +396,8 @@ const GramPanchayats = ({
         export_page: 'Gram Panchayats',
         filters_applied: {
           block: blockFilter,
+          gramPanchayat: panchayatFilter,
+          status: statusFilter,
           search: debouncedSearchTerm
         }
       });
@@ -367,7 +444,7 @@ const GramPanchayats = ({
           status: 'processing',
           createdAt: new Date(),
           title: 'Gram Panchayat CSV Export - All Data',
-          fileName: `gram_panchayats_all_${new Date().toISOString().split('T')[0]}.csv`,
+          fileName: `gram_panchayats_all_${format(new Date(), 'yyyy-MM-dd')}.csv`,
           type: 'gram-panchayat-export'
         };
 
@@ -468,7 +545,12 @@ const GramPanchayats = ({
             <GramPanchayatFilters
                blockFilter={blockFilter}
                blocks={availableBlocks}
-               onBlockFilterChange={setBlockFilter}
+               onBlockFilterChange={handleBlockFilterChange}
+               panchayatFilter={panchayatFilter}
+               panchayats={panchayatOptions}
+               onPanchayatFilterChange={handlePanchayatFilterChange}
+               statusFilter={statusFilter}
+               onStatusFilterChange={handleStatusFilterChange}
              />
 
             <div className="text-muted-foreground text-xs">

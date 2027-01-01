@@ -11,12 +11,19 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { apiClient, DashboardSummary } from '../lib/api';
 import { Survey } from '@/types/survey';
 import mixpanel from '../lib/mixpanel';
+import { format } from 'date-fns';
+import { AGE_GROUPS } from '../lib/ageGroups';
+
+// Format a picked date as YYYY-MM-DD in local time. toISOString() converts to UTC,
+// which in India (UTC+5:30) gives the day before the one picked.
+const toApiDate = (date: Date) => format(date, 'yyyy-MM-dd');
 
 const Dashboard = () => {
   const [analyticsFilters, setAnalyticsFilters] = useState({
     dateRange: { from: undefined as Date | undefined, to: undefined as Date | undefined },
     block: 'all',
-    gramPanchayat: 'all'
+    gramPanchayat: 'all',
+    ageGroup: 'all'
   });
 
   const [trendsDateRange, setTrendsDateRange] = useState('6months');
@@ -24,11 +31,15 @@ const Dashboard = () => {
   const [blocksData, setBlocksData] = useState<any[]>([]);
   const [initialLoad, setInitialLoad] = useState(true); // NEW
   const [loadingSummary, setLoadingSummary] = useState(true);
+  const [summaryError, setSummaryError] = useState(false);
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [surveyData, setSurveyData] = useState<Survey | null>(null);
   const [overviewData, setOverviewData] = useState<any | null>(null);
   const isMobile = useIsMobile();
   const { toast } = useToast();
+  // Ignore responses from older filter selections that arrive late
+  const summaryRequestId = useRef(0);
+  const overviewRequestId = useRef(0);
 
   const fetchBlocksData = async () => {
     try {
@@ -68,25 +79,36 @@ const Dashboard = () => {
     }
   };
 
+  // One set of params for both the summary cards and the charts, so they always match
+  const buildFilterParams = () => {
+    const params: any = {
+      block: analyticsFilters.block !== 'all' ? analyticsFilters.block : undefined,
+      gramPanchayat: analyticsFilters.gramPanchayat !== 'all' ? analyticsFilters.gramPanchayat : undefined,
+    };
+
+    if (analyticsFilters.dateRange.from) {
+      params.startDate = toApiDate(analyticsFilters.dateRange.from);
+    }
+
+    if (analyticsFilters.dateRange.to) {
+      params.endDate = toApiDate(analyticsFilters.dateRange.to);
+    }
+
+    const ageGroup = AGE_GROUPS[analyticsFilters.ageGroup];
+    if (ageGroup && analyticsFilters.ageGroup !== 'all') {
+      params.ageFrom = ageGroup.ageFrom;
+      params.ageTo = ageGroup.ageTo;
+    }
+
+    return params;
+  };
+
   const fetchDashboardOverview = async () => {
+    const requestId = ++overviewRequestId.current;
     setLoadingOverview(true);
     try {
-      // Include date range parameters in the API call
-      const params: any = {
-        block: analyticsFilters.block !== 'all' ? analyticsFilters.block : undefined,
-        gramPanchayat: analyticsFilters.gramPanchayat !== 'all' ? analyticsFilters.gramPanchayat : undefined,
-      };
-      
-      // Add date range parameters if they exist
-      if (analyticsFilters.dateRange.from) {
-        params.startDate = analyticsFilters.dateRange.from.toISOString().split('T')[0]; // Format: YYYY-MM-DD
-      }
-      
-      if (analyticsFilters.dateRange.to) {
-        params.endDate = analyticsFilters.dateRange.to.toISOString().split('T')[0]; // Format: YYYY-MM-DD
-      }
-      
-      const response = await apiClient.getDashboardOverview(params);
+      const response = await apiClient.getDashboardOverview(buildFilterParams());
+      if (requestId !== overviewRequestId.current) return;
 
       if (response.success) {
         setOverviewData(response.data);
@@ -98,6 +120,7 @@ const Dashboard = () => {
         });
       }
     } catch (error) {
+      if (requestId !== overviewRequestId.current) return;
       console.error('Error fetching dashboard overview:', error);
       toast({
         title: "Error",
@@ -105,20 +128,27 @@ const Dashboard = () => {
         variant: "destructive",
       });
     } finally {
-      setLoadingOverview(false);
+      if (requestId === overviewRequestId.current) {
+        setLoadingOverview(false);
+      }
     }
   };
 
   const fetchDashboardData = async (isInitial = false) => {
+    // Summary cards follow the same filters as the charts
+    const requestId = ++summaryRequestId.current;
     try {
       setLoadingSummary(true);
-      
-      // Fetch summary data without any filters as it shows all-time data
-      const response = await apiClient.getDashboardSummary({});
+
+      const response = await apiClient.getDashboardSummary(buildFilterParams());
+      if (requestId !== summaryRequestId.current) return;
 
       if (response.success) {
         setDashboardData(response.data);
+        setSummaryError(false);
       } else {
+        // Don't keep showing counts from the previous filters as if they were current
+        setSummaryError(true);
         toast({
           title: "Error",
           description: "Failed to fetch dashboard data",
@@ -126,14 +156,18 @@ const Dashboard = () => {
         });
       }
     } catch (error) {
+      if (requestId !== summaryRequestId.current) return;
       console.error('Error fetching dashboard data:', error);
+      setSummaryError(true);
       toast({
         title: "Error",
         description: "Failed to fetch dashboard data",
         variant: "destructive",
       });
     } finally {
-      setLoadingSummary(false);
+      if (requestId === summaryRequestId.current) {
+        setLoadingSummary(false);
+      }
     }
   };
 
@@ -145,15 +179,16 @@ const Dashboard = () => {
     fetchSurveyQuestions();
   }, []);
 
+  // Reload the summary cards and the charts together whenever a filter changes
+  // (this also runs on first load)
   useEffect(() => {
+    fetchDashboardData();
     fetchDashboardOverview();
+    // eslint-disable-next-line
   }, [analyticsFilters]);
 
   // Initial load effect
   useEffect(() => {
-    // Call both APIs in parallel so each section can render as soon as it arrives
-    fetchDashboardData(true); // Only show loading spinner on initial load
-    fetchDashboardOverview();
     setInitialLoad(false);
     
     // Track page view when component mounts with enhanced user information
@@ -194,6 +229,7 @@ const Dashboard = () => {
           block: filterId === 'block' ? value : prev.block,
           gramPanchayat: filterId === 'gramPanchayat' ? value : 
                         (filterId === 'block' ? 'all' : prev.gramPanchayat),
+          ageGroup: filterId === 'ageGroup' ? value : prev.ageGroup,
           dateRange: prev.dateRange
         },
         view_time: new Date().toISOString()
@@ -223,6 +259,7 @@ const Dashboard = () => {
         current_filters: {
           block: newFilters.block,
           gramPanchayat: newFilters.gramPanchayat,
+          ageGroup: newFilters.ageGroup,
           dateRange: newFilters.dateRange
         },
         view_time: new Date().toISOString()
@@ -277,6 +314,7 @@ const Dashboard = () => {
 
   const filterOptions = [
     {
+      id: 'block',
       label: 'Block',
       value: analyticsFilters.block,
       options: [
@@ -285,12 +323,19 @@ const Dashboard = () => {
       ]
     },
     {
+      id: 'gramPanchayat',
       label: 'Gram Panchayat',
       value: analyticsFilters.gramPanchayat,
       options: [
         { label: 'All Gram Panchayats', value: 'all' },
         ...gramPanchayats.map(gp => ({ label: gp, value: gp }))
       ]
+    },
+    {
+      id: 'ageGroup',
+      label: 'Age Group',
+      value: analyticsFilters.ageGroup,
+      options: Object.entries(AGE_GROUPS).map(([value, group]) => ({ label: group.label, value }))
     }
   ];
 
@@ -325,6 +370,12 @@ const Dashboard = () => {
               <div className="p-4 rounded bg-muted/20 h-24 animate-pulse" />
               <div className="p-4 rounded bg-muted/20 h-24 animate-pulse" />
             </div>
+          ) : summaryError ? (
+            <Card className="bg-white shadow-sm border-border/40">
+              <div className="p-6 text-sm text-muted-foreground">
+                Summary counts couldn't be loaded for the current filters. Change a filter to try again.
+              </div>
+            </Card>
           ) : (
             <KPICards data={kpiData} />
           )}

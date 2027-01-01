@@ -49,7 +49,7 @@ const SurveyAnalyticsDisplay = ({ survey, analyticsData, totalSurveys, calculate
                   {survey.title}
                 </CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  {survey.titleHindi} • {totalSurveys ? totalSurveys.toLocaleString() : "0"} responses collected
+                  {survey.titleHindi} • {totalSurveys ? totalSurveys.toLocaleString() : "0"} survey responses collected
                 </p>
               </div>
             </div>
